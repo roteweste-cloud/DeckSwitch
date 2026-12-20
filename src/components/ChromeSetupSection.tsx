@@ -6,7 +6,7 @@ import {
   SliderField,
   TextField,
 } from "@decky/ui";
-import { type FC, useEffect, useMemo, useState } from "react";
+import React, { type FC, useEffect, useMemo, useState } from "react";
 import type {
   AppSummary,
   ChromeConfig,

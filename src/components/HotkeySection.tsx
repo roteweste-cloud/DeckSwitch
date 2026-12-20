@@ -6,7 +6,7 @@ import {
   SliderField,
   ToggleField,
 } from "@decky/ui";
-import type { FC } from "react";
+import React, { type FC } from "react";
 import type { DeckSwitchSettings, HotkeyConfig, HotkeyMode, RecordTarget } from "../types";
 import { formatHotkeySummary, MODE_OPTIONS } from "../utils/buttonLabels";
 

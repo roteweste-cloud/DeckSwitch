@@ -9,7 +9,7 @@ import {
   PanelSectionRow,
   staticClasses,
 } from "@decky/ui";
-import { type FC, useCallback, useEffect, useState } from "react";
+import React, { type FC, useCallback, useEffect, useState } from "react";
 import { FaExchangeAlt } from "react-icons/fa";
 import { ChromeSetupSection } from "./components/ChromeSetupSection";
 import { HotkeySection } from "./components/HotkeySection";
@@ -344,25 +344,46 @@ export default definePlugin(() => {
     })
     .catch(() => undefined);
 
-  focusTracker.start();
+  try {
+    focusTracker.start();
+  } catch (err) {
+    console.warn("[DeckSwitch] focusTracker.start() fehlgeschlagen:", err);
+  }
 
-  const triggerListener = addEventListener<[action: string]>(
-    "deckswitch:trigger",
-    (action) => {
-      if (action === "switch") {
-        focusTracker.performSmartSwitch();
+  let triggerListener: ((action: string) => void) | undefined;
+  try {
+    triggerListener = addEventListener<[action: string]>(
+      "deckswitch:trigger",
+      (action) => {
+        if (action === "switch") {
+          focusTracker.performSmartSwitch();
+        }
       }
-    }
-  );
+    );
+  } catch (err) {
+    console.warn("[DeckSwitch] Event-Listener konnte nicht registriert werden:", err);
+  }
 
   return {
     name: "DeckSwitch",
-    titleView: <div className={staticClasses.Title}>DeckSwitch</div>,
+    titleView: (
+      <div className={staticClasses?.Title ?? ""}>DeckSwitch</div>
+    ),
     content: <Content />,
     icon: <FaExchangeAlt />,
     onDismount() {
-      removeEventListener("deckswitch:trigger", triggerListener);
-      focusTracker.stop();
+      if (triggerListener) {
+        try {
+          removeEventListener("deckswitch:trigger", triggerListener);
+        } catch {
+          // Ignore cleanup errors
+        }
+      }
+      try {
+        focusTracker.stop();
+      } catch {
+        // Ignore cleanup errors
+      }
     },
   };
 });

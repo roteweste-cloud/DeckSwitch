@@ -11,40 +11,63 @@ const CHROME_KEYWORDS = ["google chrome", "chrome"];
 function toSummary(overview: SteamAppOverviewLike): AppSummary {
   const appid = overview.appid;
   let gameid = String(appid);
-  if (typeof overview.GetGameID === "function") {
-    gameid = overview.GetGameID();
-  } else if (overview.gameid) {
-    gameid = String(overview.gameid);
+  try {
+    if (typeof overview.GetGameID === "function") {
+      gameid = overview.GetGameID();
+    } else if (overview.gameid) {
+      gameid = String(overview.gameid);
+    }
+  } catch {
+    gameid = String(appid);
   }
-  const isShortcut = typeof overview.BIsShortcut === "function" ? overview.BIsShortcut() : false;
+  let isShortcut = false;
+  try {
+    isShortcut = typeof overview.BIsShortcut === "function" ? Boolean(overview.BIsShortcut()) : false;
+  } catch {
+    isShortcut = false;
+  }
   return {
     appid,
     gameid,
-    name: overview.display_name || `App ${appid}`,
+    name: typeof overview.display_name === "string" && overview.display_name ? overview.display_name : `App ${appid}`,
     isShortcut,
   };
 }
 
 export function getRunningApps(): AppSummary[] {
-  const running = window.SteamUIStore?.RunningApps ?? [];
-  const seen = new Set<number>();
-  const result: AppSummary[] = [];
-  for (const app of running) {
-    if (!app || typeof app.appid !== "number" || seen.has(app.appid)) {
-      continue;
+  try {
+    const rawRunning = window.SteamUIStore?.RunningApps;
+    if (!rawRunning || typeof rawRunning[Symbol.iterator] !== "function") {
+      return [];
     }
-    seen.add(app.appid);
-    result.push(toSummary(app));
+    const seen = new Set<number>();
+    const result: AppSummary[] = [];
+    for (const app of rawRunning) {
+      if (!app || typeof app.appid !== "number" || seen.has(app.appid)) {
+        continue;
+      }
+      seen.add(app.appid);
+      result.push(toSummary(app));
+    }
+    return result;
+  } catch {
+    return [];
   }
-  return result;
 }
 
 export function getAllApps(): AppSummary[] {
-  const all = (window.appStore?.allApps ?? []) as SteamAppOverviewLike[];
-  return all
-    .filter((app) => Boolean(app && typeof app.appid === "number"))
-    .map(toSummary)
-    .sort((a, b) => a.name.localeCompare(b.name, "de"));
+  try {
+    const rawAll = window.appStore?.allApps;
+    if (!rawAll || typeof rawAll[Symbol.iterator] !== "function") {
+      return [];
+    }
+    return Array.from(rawAll as Iterable<SteamAppOverviewLike>)
+      .filter((app) => Boolean(app && typeof app.appid === "number"))
+      .map(toSummary)
+      .sort((a, b) => a.name.localeCompare(b.name, "de"));
+  } catch {
+    return [];
+  }
 }
 
 export function findAutoChromeApp(): AppSummary | null {
@@ -64,17 +87,21 @@ export function findAutoChromeApp(): AppSummary | null {
 }
 
 export function resolveCompanionApp(settings: DeckSwitchSettings): AppSummary | null {
-  if (settings.companion_app_id !== null) {
-    const overview = window.appStore?.GetAppOverviewByAppID?.(settings.companion_app_id);
-    if (overview) {
-      return toSummary(overview);
+  try {
+    if (settings.companion_app_id !== null) {
+      const overview = window.appStore?.GetAppOverviewByAppID?.(settings.companion_app_id);
+      if (overview) {
+        return toSummary(overview);
+      }
+      const found = getAllApps().find((a) => a.appid === settings.companion_app_id);
+      if (found) {
+        return found;
+      }
     }
-    const found = getAllApps().find((a) => a.appid === settings.companion_app_id);
-    if (found) {
-      return found;
-    }
+    return findAutoChromeApp();
+  } catch {
+    return null;
   }
-  return findAutoChromeApp();
 }
 
 export function focusRunningApp(app: AppSummary): boolean {
@@ -213,15 +240,19 @@ export class AppFocusTracker {
   }
 
   pushCompanionState(): void {
-    const settings = this.settingsGetter();
-    const companion = resolveCompanionApp(settings);
-    const active = this.getActiveAppId();
-    const isCompanion = Boolean(companion && active !== null && active === companion.appid);
-    if (this.lastCompanionFocused !== isCompanion) {
-      this.lastCompanionFocused = isCompanion;
-      void backend.setActiveAppState(isCompanion).catch(() => {
-        // Ignore transient IPC error during unload
-      });
+    try {
+      const settings = this.settingsGetter();
+      const companion = resolveCompanionApp(settings);
+      const active = this.getActiveAppId();
+      const isCompanion = Boolean(companion && active !== null && active === companion.appid);
+      if (this.lastCompanionFocused !== isCompanion) {
+        this.lastCompanionFocused = isCompanion;
+        void backend.setActiveAppState(isCompanion).catch(() => {
+          // Ignore transient IPC error during unload
+        });
+      }
+    } catch {
+      // Ignore errors while Steam stores are still initializing
     }
   }
 
