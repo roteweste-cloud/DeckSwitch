@@ -1,0 +1,11 @@
+{
+  "name": "DeckSwitch",
+  "author": "roteweste-cloud",
+  "flags": ["root"],
+  "api_version": 1,
+  "publish": {
+    "tags": ["utility", "browser", "switcher", "chrome", "root"],
+    "description": "Schneller 1-Klick-Wechsel zwischen Spiel und Google Chrome (oder beliebigen laufenden Apps) im echten Vollbild.",
+    "image": "https://opengraph.githubassets.com/1/roteweste-cloud/DeckSwitch"
+  }
+}
