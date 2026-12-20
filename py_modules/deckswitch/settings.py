@@ -28,6 +28,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
         "enabled": False,
     },
     "f11_only_in_companion": True,
+    "auto_screenshot_on_switch_to_companion": True,
     "companion_app_id": None,
     "companion_name": "Google Chrome",
     "chrome": {
@@ -132,6 +133,9 @@ def sanitize_settings(raw: Any) -> Dict[str, Any]:
         "switch_hotkey": _normalize_hotkey(raw.get("switch_hotkey"), base["switch_hotkey"]),
         "f11_hotkey": _normalize_hotkey(raw.get("f11_hotkey"), base["f11_hotkey"]),
         "f11_only_in_companion": bool(raw.get("f11_only_in_companion", base["f11_only_in_companion"])),
+        "auto_screenshot_on_switch_to_companion": bool(
+            raw.get("auto_screenshot_on_switch_to_companion", base["auto_screenshot_on_switch_to_companion"])
+        ),
         "companion_app_id": companion_id,
         "companion_name": companion_name.strip(),
         "chrome": _normalize_chrome(raw.get("chrome"), base["chrome"]),

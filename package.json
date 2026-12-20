@@ -1,6 +1,6 @@
 {
   "name": "deckswitch",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Decky-Loader-Plugin für lautlosen 1-Klick-App-Wechsel (Spiel ↔ Google Chrome) im echten Vollbild auf dem Steam Deck.",
   "type": "module",
   "scripts": {

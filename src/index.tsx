@@ -7,6 +7,7 @@ import {
   ButtonItem,
   PanelSection,
   PanelSectionRow,
+  ToggleField,
   staticClasses,
 } from "@decky/ui";
 import React, { type FC, useCallback, useEffect, useState } from "react";
@@ -17,7 +18,6 @@ import { backend } from "./services/backend";
 import { applyChromeFullscreenConfig } from "./services/chromeSetup";
 import {
   AppFocusTracker,
-  focusRunningApp,
   getAllApps,
   getRunningApps,
   resolveCompanionApp,
@@ -227,11 +227,22 @@ const Content: FC = () => {
           <ButtonItem
             layout="below"
             onClick={() => {
-              focusTracker.performSmartSwitch();
+              void focusTracker.performSmartSwitch();
             }}
           >
             Jetzt wechseln
           </ButtonItem>
+        </PanelSectionRow>
+
+        <PanelSectionRow>
+          <ToggleField
+            label="Auto-Screenshot → Zwischenablage"
+            description="Beim Wechsel vom Spiel zu Chrome automatisch einen Spiel-Screenshot in die Zwischenablage kopieren."
+            checked={settings.auto_screenshot_on_switch_to_companion}
+            onChange={(val) =>
+              void persistSettings({ auto_screenshot_on_switch_to_companion: val })
+            }
+          />
         </PanelSectionRow>
 
         <PanelSectionRow>
@@ -259,9 +270,7 @@ const Content: FC = () => {
                   <ButtonItem
                     layout="below"
                     onClick={() => {
-                      if (focusRunningApp(app)) {
-                        focusTracker.recordFocus(app.appid);
-                      }
+                      void focusTracker.switchToApp(app);
                     }}
                   >
                     {isActive ? `● ${app.name} (Aktiv)` : app.name}
@@ -320,6 +329,20 @@ const Content: FC = () => {
                   : inputStatus?.uinput.error ?? "Nicht bereit"}
               </strong>
             </div>
+            <div>
+              Auto-Screenshot:{" "}
+              <strong>
+                {inputStatus?.screenshot?.last_ok === true
+                  ? `OK (${inputStatus.screenshot.last_size ?? "?"}, ${Math.round(
+                      (inputStatus.screenshot.last_bytes ?? 0) / 1024
+                    )} KB)`
+                  : inputStatus?.screenshot?.last_ok === false
+                  ? inputStatus.screenshot.last_error ?? "Fehlgeschlagen"
+                  : inputStatus?.screenshot?.ready
+                  ? "Bereit"
+                  : "Nicht aktiv"}
+              </strong>
+            </div>
           </div>
         </PanelSectionRow>
         <PanelSectionRow>
@@ -356,7 +379,7 @@ export default definePlugin(() => {
       "deckswitch:trigger",
       (action) => {
         if (action === "switch") {
-          focusTracker.performSmartSwitch();
+          void focusTracker.performSmartSwitch();
         }
       }
     );

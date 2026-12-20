@@ -160,6 +160,7 @@ export class AppFocusTracker {
   private unregisterFocus: UnregisterableHandle | null = null;
   private unregisterLifetime: UnregisterableHandle | null = null;
   private lastCompanionFocused: boolean | null = null;
+  private isSwitching = false;
   private settingsGetter: () => DeckSwitchSettings;
   private onChangeListeners = new Set<() => void>();
 
@@ -256,69 +257,132 @@ export class AppFocusTracker {
     }
   }
 
-  /**
-   * Smart-Toggle switching (100% silent, no toast popups):
-   * - >= 2 running apps: switch to most recently used other running app (Alt+Tab style).
-   * - <= 1 running app: launch configured companion app (default: Google Chrome).
-   */
-  performSmartSwitch(): boolean {
-    this.syncFromStore();
-    const running = getRunningApps();
-    const active = this.getActiveAppId();
-    const settings = this.settingsGetter();
-
-    if (running.length >= 2) {
-      const runningMap = new Map(running.map((app) => [app.appid, app]));
-      let target: AppSummary | undefined;
-
-      // Prefer most recently used running app other than currently active
-      for (const id of this.mru) {
-        if (id !== active && runningMap.has(id)) {
-          target = runningMap.get(id);
-          break;
-        }
-      }
-
-      // Fallback: pick companion app if running and not active, otherwise first other running app
-      if (!target) {
-        const companion = resolveCompanionApp(settings);
-        if (companion && companion.appid !== active && runningMap.has(companion.appid)) {
-          target = runningMap.get(companion.appid);
-        }
-      }
-      if (!target) {
-        target = running.find((app) => app.appid !== active) ?? running[0];
-      }
-
-      if (target) {
-        const ok = focusRunningApp(target);
-        if (ok) {
-          this.recordFocus(target.appid);
-        }
-        return ok;
-      }
+  private shouldCaptureBeforeSwitch(
+    activeAppId: number | null,
+    target: AppSummary,
+    settings: DeckSwitchSettings
+  ): boolean {
+    if (!settings.auto_screenshot_on_switch_to_companion) {
+      return false;
     }
-
-    // <= 1 running app: ensure companion app is started (or focused if it's the only one? prefer start)
     const companion = resolveCompanionApp(settings);
     if (!companion) {
       return false;
     }
+    return target.appid === companion.appid && activeAppId !== null && activeAppId !== companion.appid;
+  }
 
-    const companionRunning = running.find((app) => app.appid === companion.appid);
-    if (companionRunning) {
-      const ok = focusRunningApp(companionRunning);
+  private async maybeCaptureGameScreenshot(
+    activeAppId: number | null,
+    target: AppSummary,
+    settings: DeckSwitchSettings
+  ): Promise<void> {
+    if (!this.shouldCaptureBeforeSwitch(activeAppId, target, settings)) {
+      return;
+    }
+    try {
+      await backend.captureScreenshotToClipboard();
+    } catch (err) {
+      console.warn("[DeckSwitch] Auto-Screenshot fehlgeschlagen:", err);
+    }
+  }
+
+  async switchToApp(target: AppSummary): Promise<boolean> {
+    if (this.isSwitching) {
+      return false;
+    }
+    this.isSwitching = true;
+    try {
+      this.syncFromStore();
+      const active = this.getActiveAppId();
+      const settings = this.settingsGetter();
+      await this.maybeCaptureGameScreenshot(active, target, settings);
+      const ok = focusRunningApp(target);
       if (ok) {
-        this.recordFocus(companionRunning.appid);
+        this.recordFocus(target.appid);
       }
       return ok;
+    } finally {
+      this.isSwitching = false;
     }
+  }
 
-    const started = launchApp(companion);
-    if (started) {
-      this.recordFocus(companion.appid);
+  /**
+   * Smart-Toggle switching (100% silent, no toast popups):
+   * - >= 2 running apps: switch to most recently used other running app (Alt+Tab style).
+   * - <= 1 running app: launch configured companion app (default: Google Chrome).
+   * When switching from a running game to the companion app (Chrome) and enabled in settings,
+   * captures a screenshot of the game into the clipboard right before switching focus.
+   */
+  async performSmartSwitch(): Promise<boolean> {
+    if (this.isSwitching) {
+      return false;
     }
-    return started;
+    this.isSwitching = true;
+    try {
+      this.syncFromStore();
+      const running = getRunningApps();
+      const active = this.getActiveAppId();
+      const settings = this.settingsGetter();
+
+      if (running.length >= 2) {
+        const runningMap = new Map(running.map((app) => [app.appid, app]));
+        let target: AppSummary | undefined;
+
+        // Prefer most recently used running app other than currently active
+        for (const id of this.mru) {
+          if (id !== active && runningMap.has(id)) {
+            target = runningMap.get(id);
+            break;
+          }
+        }
+
+        // Fallback: pick companion app if running and not active, otherwise first other running app
+        if (!target) {
+          const companion = resolveCompanionApp(settings);
+          if (companion && companion.appid !== active && runningMap.has(companion.appid)) {
+            target = runningMap.get(companion.appid);
+          }
+        }
+        if (!target) {
+          target = running.find((app) => app.appid !== active) ?? running[0];
+        }
+
+        if (target) {
+          await this.maybeCaptureGameScreenshot(active, target, settings);
+          const ok = focusRunningApp(target);
+          if (ok) {
+            this.recordFocus(target.appid);
+          }
+          return ok;
+        }
+      }
+
+      // <= 1 running app: ensure companion app is started (or focused if already running)
+      const companion = resolveCompanionApp(settings);
+      if (!companion) {
+        return false;
+      }
+
+      const companionRunning = running.find((app) => app.appid === companion.appid);
+      if (companionRunning) {
+        await this.maybeCaptureGameScreenshot(active, companionRunning, settings);
+        const ok = focusRunningApp(companionRunning);
+        if (ok) {
+          this.recordFocus(companionRunning.appid);
+        }
+        return ok;
+      }
+
+      await this.maybeCaptureGameScreenshot(active, companion, settings);
+      const started = launchApp(companion);
+      if (started) {
+        this.recordFocus(companion.appid);
+      }
+      return started;
+    } finally {
+      this.isSwitching = false;
+    }
   }
 
   private pruneMru(runningIds?: Set<number>): void {

@@ -36,6 +36,15 @@ class TestSettings(unittest.TestCase):
         self.assertEqual(cleaned["chrome"]["scale_factor"], 2.0)
         self.assertEqual(cleaned["chrome"]["start_url"], "https://example.com")
         self.assertIsNone(cleaned["companion_app_id"])
+        self.assertTrue(cleaned["auto_screenshot_on_switch_to_companion"])
+
+    def test_auto_screenshot_setting_persists(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            store = SettingsStore(tmp)
+            self.assertTrue(store.load()["auto_screenshot_on_switch_to_companion"])
+            store.save({"auto_screenshot_on_switch_to_companion": False})
+            reloaded = SettingsStore(tmp).load()
+            self.assertFalse(reloaded["auto_screenshot_on_switch_to_companion"])
 
     def test_atomic_save_and_reload(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

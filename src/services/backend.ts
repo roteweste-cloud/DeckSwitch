@@ -1,5 +1,10 @@
 import { call } from "@decky/api";
-import type { ChromeFlatpakInfo, DeckSwitchSettings, InputStatus } from "../types";
+import type {
+  ChromeFlatpakInfo,
+  DeckSwitchSettings,
+  InputStatus,
+  ScreenshotCaptureResult,
+} from "../types";
 
 export const backend = {
   getSettings: () => call<[], DeckSwitchSettings>("get_settings"),
@@ -9,6 +14,8 @@ export const backend = {
     call<[target: "switch" | "f11"], boolean>("start_recording", target),
   stopRecording: () => call<[], boolean>("stop_recording"),
   sendF11: () => call<[], boolean>("send_f11"),
+  captureScreenshotToClipboard: () =>
+    call<[], ScreenshotCaptureResult>("capture_screenshot_to_clipboard"),
   setActiveAppState: (isCompanionFocused: boolean) =>
     call<[is_companion_focused: boolean], void>("set_active_app_state", isCompanionFocused),
   getInputStatus: () => call<[], InputStatus>("get_input_status"),

@@ -19,6 +19,7 @@ import decky  # type: ignore[import-not-found]
 from deckswitch.evdev_reader import EvdevReader
 from deckswitch.hid_reader import SteamDeckHidReader
 from deckswitch.hotkey_engine import HotkeyEngine
+from deckswitch.screenshot_clipboard import ScreenshotClipboardManager
 from deckswitch.settings import SettingsStore
 from deckswitch.uinput_keys import UInputKeyboard
 
@@ -43,6 +44,7 @@ class Plugin:
         self.hid_reader: Optional[SteamDeckHidReader] = None
         self.evdev_reader: Optional[EvdevReader] = None
         self.uinput_kb: Optional[UInputKeyboard] = None
+        self.screenshot_mgr: Optional[ScreenshotClipboardManager] = None
         self._tick_task: Optional[asyncio.Task[None]] = None
 
     def _emit_threadsafe(self, event: str, *args: Any) -> None:
@@ -83,6 +85,9 @@ class Plugin:
         self.uinput_kb = UInputKeyboard(logger=decky.logger)
         self.uinput_kb.open()
 
+        deck_user = getattr(decky, "DECKY_USER", None)
+        self.screenshot_mgr = ScreenshotClipboardManager(preferred_user=deck_user, logger=decky.logger)
+
         self.hotkey_engine = HotkeyEngine(
             settings=loaded,
             on_action=self._on_action,
@@ -112,6 +117,8 @@ class Plugin:
             self.evdev_reader.stop()
         if self.uinput_kb:
             self.uinput_kb.close()
+        if self.screenshot_mgr:
+            self.screenshot_mgr.close()
         decky.logger.info("DeckSwitch Backend entladen.")
 
     async def _uninstall(self) -> None:
@@ -146,6 +153,20 @@ class Plugin:
         loop = asyncio.get_running_loop()
         return await loop.run_in_executor(None, self.uinput_kb.send_f11)
 
+    async def capture_screenshot_to_clipboard(self) -> Dict[str, Any]:
+        if not self.screenshot_mgr:
+            return {
+                "ok": False,
+                "method": None,
+                "width": 0,
+                "height": 0,
+                "bytes": 0,
+                "displays": [],
+                "error": "Screenshot-Manager nicht initialisiert",
+            }
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(None, self.screenshot_mgr.capture_to_clipboard)
+
     async def set_active_app_state(self, is_companion_focused: bool) -> None:
         if self.hotkey_engine:
             self.hotkey_engine.set_companion_focused(is_companion_focused)
@@ -155,6 +176,16 @@ class Plugin:
             "hid": self.hid_reader.status if self.hid_reader else {"connected": False, "device": None, "error": "Nicht aktiv"},
             "evdev": self.evdev_reader.status if self.evdev_reader else {"count": 0, "devices": []},
             "uinput": self.uinput_kb.status if self.uinput_kb else {"ready": False, "error": "Nicht aktiv"},
+            "screenshot": self.screenshot_mgr.status if self.screenshot_mgr else {
+                "ready": False,
+                "last_ok": None,
+                "last_method": None,
+                "last_size": None,
+                "last_bytes": 0,
+                "last_displays": [],
+                "last_error": "Nicht aktiv",
+                "timestamp": 0.0,
+            },
         }
 
     async def check_chrome_flatpak(self) -> Dict[str, Any]:

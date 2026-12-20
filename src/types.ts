@@ -23,6 +23,7 @@ export interface DeckSwitchSettings {
   switch_hotkey: HotkeyConfig;
   f11_hotkey: HotkeyConfig;
   f11_only_in_companion: boolean;
+  auto_screenshot_on_switch_to_companion: boolean;
   companion_app_id: number | null;
   companion_name: string;
   chrome: ChromeConfig;
@@ -51,6 +52,28 @@ export interface InputStatus {
     ready: boolean;
     error: string | null;
   };
+  screenshot?: ScreenshotStatus;
+}
+
+export interface ScreenshotStatus {
+  ready: boolean;
+  last_ok: boolean | null;
+  last_method: string | null;
+  last_size: string | null;
+  last_bytes: number;
+  last_displays: string[];
+  last_error: string | null;
+  timestamp: number;
+}
+
+export interface ScreenshotCaptureResult {
+  ok: boolean;
+  method: string | null;
+  width: number;
+  height: number;
+  bytes: number;
+  displays: string[];
+  error: string | null;
 }
 
 export interface ChromeFlatpakInfo {
@@ -94,6 +117,7 @@ export const DEFAULT_SETTINGS: DeckSwitchSettings = {
     enabled: false,
   },
   f11_only_in_companion: true,
+  auto_screenshot_on_switch_to_companion: true,
   companion_app_id: null,
   companion_name: "Google Chrome",
   chrome: {
